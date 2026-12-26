@@ -2,6 +2,7 @@ use chaupal::book::{Order, Ticket, Wants};
 use chaupal::crowd::{self, Mind};
 use chaupal::formula::Formula;
 use chaupal::market::Market;
+use chaupal::money;
 use chaupal::play::play;
 use chaupal::serve;
 use chaupal::shake;
@@ -25,6 +26,10 @@ fn main() {
                 Err(why) => println!("{why}"),
             }
         }
+        ["money", fee] => match number(fee, 0, 20) {
+            Ok(fee) => println!("{}", money::run(fee, 10_000)),
+            Err(why) => println!("{why}"),
+        },
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),

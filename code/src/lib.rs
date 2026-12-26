@@ -5,6 +5,7 @@ pub mod crowd;
 pub mod dice;
 pub mod formula;
 pub mod market;
+pub mod money;
 pub mod play;
 pub mod replay;
 pub mod serve;
