@@ -1,23 +1,27 @@
 //! Reading an order from a line of text.
 
-use crate::book::{Order, Wants};
+use crate::book::{Order, Ticket, Wants};
 
-/// "Meera sells 3 at 60" becomes an order.
+/// "Meera sells 3 Yes at 60" becomes an order.
 pub fn read_order(text: &str) -> Result<Order, String> {
     let words: Vec<&str> = text.split_whitespace().collect();
-    let [who, verb, count, "at", price] = words.as_slice() else {
-        return Err(format!(
-            "write it like this: Meera sells 3 at 60 ({text})"
-        ));
+    let [who, verb, count, ticket, "at", price] = words.as_slice() else {
+        return Err("write it like this: Meera sells 3 Yes at 60".to_string());
     };
     let wants = match *verb {
         "buy" | "buys" => Wants::Buy,
         "sell" | "sells" => Wants::Sell,
         _ => return Err(format!("buy or sell? ({text})")),
     };
+    let ticket = match *ticket {
+        "Yes" | "yes" => Ticket::Yes,
+        "No" | "no" => Ticket::No,
+        _ => return Err(format!("Yes or No? ({text})")),
+    };
     Ok(Order {
         who: who.to_string(),
         wants,
+        ticket,
         count: number(count, 1, 1_000)?,
         price: number(price, 1, 99)?,
     })
@@ -37,9 +41,13 @@ mod tests {
 
     #[test]
     fn nonsense_is_refused() {
-        assert!(read_order("Meera sells 3 at 60").is_ok());
-        for text in ["", "Meera sells", "Meera sells 3 at 100", "x eats 1 at 5"]
-        {
+        assert!(read_order("Meera sells 3 Yes at 60").is_ok());
+        for text in [
+            "",
+            "Meera sells",
+            "Meera sells 3 Yes at 100",
+            "x eats 1 No at 5",
+        ] {
             assert!(read_order(text).is_err(), "{text}");
         }
     }

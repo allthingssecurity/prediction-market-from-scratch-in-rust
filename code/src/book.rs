@@ -6,60 +6,91 @@ pub enum Wants {
     Sell,
 }
 
-/// "Meera sells 3 at 60."
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Ticket {
+    Yes,
+    No,
+}
+
+/// "Meera sells 3 Yes at 60."
 #[derive(Clone, PartialEq, Debug)]
 pub struct Order {
     pub who: String,
     pub wants: Wants,
+    pub ticket: Ticket,
     pub count: i64,
     pub price: i64,
+}
+
+impl Order {
+    /// After this order, is its owner glad when the answer is yes?
+    pub fn hopes_for_yes(&self) -> bool {
+        matches!(
+            (self.wants, self.ticket),
+            (Wants::Buy, Ticket::Yes) | (Wants::Sell, Ticket::No)
+        )
+    }
+
+    /// The price of the order, told as the price of a Yes.
+    pub fn yes_price(&self) -> i64 {
+        match self.ticket {
+            Ticket::Yes => self.price,
+            Ticket::No => 100 - self.price,
+        }
+    }
 }
 
 /// Two orders have met.
 #[derive(PartialEq, Debug)]
 pub struct Trade {
-    pub buyer: String,
-    pub seller: String,
+    /// The order that hopes for yes, and the one that hopes for no.
+    pub yes_side: Order,
+    pub no_side: Order,
     pub count: i64,
-    pub price: i64,
+    pub yes_price: i64,
 }
 
 /// The orders that are still waiting. The best one is first in each list.
 #[derive(Default)]
 pub struct Book {
-    pub buys: Vec<Order>,
-    pub sells: Vec<Order>,
+    pub yes_side: Vec<Order>,
+    pub no_side: Vec<Order>,
 }
 
 impl Book {
     /// A new order arrives. It trades with whoever fits, and the rest waits.
     pub fn place(&mut self, mut new: Order) -> Vec<Trade> {
         let mut trades = Vec::new();
+        let hopes_for_yes = new.hopes_for_yes();
         while new.count > 0 {
-            let others = match new.wants {
-                Wants::Buy => &mut self.sells,
-                Wants::Sell => &mut self.buys,
+            let others = if hopes_for_yes {
+                &mut self.no_side
+            } else {
+                &mut self.yes_side
             };
             let Some(best) = others.first_mut() else {
                 break;
             };
-            let fits = match new.wants {
-                Wants::Buy => best.price <= new.price,
-                Wants::Sell => best.price >= new.price,
+            let yes_price = best.yes_price();
+            let fits = if hopes_for_yes {
+                yes_price <= new.yes_price()
+            } else {
+                yes_price >= new.yes_price()
             };
             if !fits {
                 break;
             }
             let count = new.count.min(best.count);
-            let (buyer, seller) = match new.wants {
-                Wants::Buy => (new.who.clone(), best.who.clone()),
-                Wants::Sell => (best.who.clone(), new.who.clone()),
+            let (yes_side, no_side) = if hopes_for_yes {
+                (new.clone(), best.clone())
+            } else {
+                (best.clone(), new.clone())
             };
             trades.push(Trade {
-                buyer,
-                seller,
+                yes_side,
+                no_side,
                 count,
-                price: best.price,
+                yes_price,
             });
             new.count -= count;
             best.count -= count;
@@ -75,27 +106,20 @@ impl Book {
 
     /// Put an order in its place: behind all that are better or equal.
     fn wait(&mut self, new: Order) {
-        let list = match new.wants {
-            Wants::Buy => &mut self.buys,
-            Wants::Sell => &mut self.sells,
+        let hopes_for_yes = new.hopes_for_yes();
+        let list = if hopes_for_yes {
+            &mut self.yes_side
+        } else {
+            &mut self.no_side
         };
-        let place = list.iter().position(|old| match new.wants {
-            Wants::Buy => new.price > old.price,
-            Wants::Sell => new.price < old.price,
+        let place = list.iter().position(|old| {
+            if hopes_for_yes {
+                new.yes_price() > old.yes_price()
+            } else {
+                new.yes_price() < old.yes_price()
+            }
         });
         list.insert(place.unwrap_or(list.len()), new);
-    }
-
-    /// Print the waiting orders, the dearest offer on top.
-    pub fn show(&self) {
-        println!("  waiting to sell:");
-        for order in self.sells.iter().rev() {
-            println!("{:>8}  {} x {}", order.price, order.count, order.who);
-        }
-        println!("  waiting to buy:");
-        for order in &self.buys {
-            println!("{:>8}  {} x {}", order.price, order.count, order.who);
-        }
     }
 }
 
@@ -116,21 +140,32 @@ mod tests {
     #[test]
     fn the_best_price_comes_first_and_then_the_earlier_order() {
         let (_, trades) = play(&[
-            "Ann sells 1 at 62",
-            "Bob sells 1 at 60",
-            "Cat sells 1 at 60",
-            "you buy 3 at 65",
+            "baker sells 1 Yes at 62",
+            "teacher buys 1 No at 40",
+            "driver sells 1 Yes at 60",
+            "you buy 3 Yes at 65",
         ]);
-        let sellers: Vec<&str> =
-            trades.iter().map(|t| t.seller.as_str()).collect();
-        assert_eq!(sellers, ["Bob", "Cat", "Ann"]);
-        assert_eq!(trades[0].price, 60);
+        let others: Vec<&str> =
+            trades.iter().map(|t| t.no_side.who.as_str()).collect();
+        assert_eq!(others, ["teacher", "driver", "baker"]);
+        assert_eq!(trades[0].yes_price, 60);
     }
 
     #[test]
     fn the_rest_of_an_order_waits() {
-        let (book, trades) = play(&["Ann sells 1 at 60", "you buy 3 at 60"]);
+        let (book, trades) =
+            play(&["baker sells 1 Yes at 60", "you buy 3 Yes at 60"]);
         assert_eq!(trades.len(), 1);
-        assert_eq!((book.buys[0].count, book.sells.len()), (2, 0));
+        assert_eq!((book.yes_side[0].count, book.no_side.len()), (2, 0));
+    }
+
+    #[test]
+    fn a_yes_and_a_no_fit_when_they_make_a_hundred() {
+        let (_, trades) =
+            play(&["Meera buys 1 No at 40", "you buy 1 Yes at 59"]);
+        assert!(trades.is_empty());
+        let (_, trades) =
+            play(&["Meera buys 1 No at 40", "you buy 1 Yes at 60"]);
+        assert_eq!(trades.len(), 1);
     }
 }
