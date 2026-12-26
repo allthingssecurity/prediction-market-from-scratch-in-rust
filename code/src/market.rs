@@ -16,11 +16,15 @@ pub struct Market {
     pub people: Vec<Account>,
     pub jar: i64,
     pub book: Book,
+    /// All the tokens that people have brought.
+    pub brought: i64,
+    pub orders: u64,
 }
 
 impl Market {
     /// Somebody joins and brings tokens. Their number is their place in the list.
     pub fn join(&mut self, name: &str, tokens: i64) -> usize {
+        self.brought += tokens;
         self.people.push(Account {
             name: name.to_string(),
             tokens,
@@ -71,39 +75,105 @@ impl Market {
     }
 
     /// Place an order, and carry out the trades that come of it.
-    pub fn order(&mut self, order: Order) -> Vec<Trade> {
-        self.find(&order.who);
+    pub fn order(&mut self, mut order: Order) -> Result<Vec<Trade>, String> {
+        let who = self.find(&order.who);
+        self.lay_aside(who, &order)?;
+        self.orders += 1;
+        order.number = self.orders;
         let trades = self.book.place(order);
         for t in &trades {
             self.one_side(&t.yes_side, t.count, t.yes_price);
             self.one_side(&t.no_side, t.count, t.yes_price);
         }
-        trades
+        Ok(trades)
     }
 
-    /// Half of a trade. A buyer pays into the jar, and a seller is paid
-    /// from it.
+    /// What an order may need is taken out of the account at once.
+    fn lay_aside(&mut self, who: usize, order: &Order) -> Result<(), String> {
+        let person = &mut self.people[who];
+        let tokens = person.tokens - order.tokens_aside();
+        let yes = person.yes - order.tickets_aside(Ticket::Yes);
+        let no = person.no - order.tickets_aside(Ticket::No);
+        if tokens < 0 || yes < 0 || no < 0 {
+            return Err(format!("{}: not enough for that", person.name));
+        }
+        (person.tokens, person.yes, person.no) = (tokens, yes, no);
+        Ok(())
+    }
+
+    /// An order is taken back, and so is what was laid aside for it.
+    pub fn cancel(&mut self, name: &str, number: u64) -> Result<(), String> {
+        let Some(order) = self.book.remove(name, number) else {
+            return Err(format!("{name} has no waiting order {number}"));
+        };
+        let who = self.find(name);
+        let person = &mut self.people[who];
+        person.tokens += order.tokens_aside();
+        person.yes += order.tickets_aside(Ticket::Yes);
+        person.no += order.tickets_aside(Ticket::No);
+        Ok(())
+    }
+
+    /// Half of a trade. What the order needed was laid aside before.
     fn one_side(&mut self, order: &Order, count: i64, yes_price: i64) {
         let price = match order.ticket {
             Ticket::Yes => yes_price,
             Ticket::No => 100 - yes_price,
         };
-        let tickets = match order.wants {
-            Wants::Buy => count,
-            Wants::Sell => -count,
-        };
         let who = self.find(&order.who);
         let person = &mut self.people[who];
-        match order.ticket {
-            Ticket::Yes => person.yes += tickets,
-            Ticket::No => person.no += tickets,
+        match order.wants {
+            Wants::Buy => {
+                match order.ticket {
+                    Ticket::Yes => person.yes += count,
+                    Ticket::No => person.no += count,
+                }
+                // It may have been cheaper than the order allowed.
+                person.tokens += (order.price - price) * count;
+                self.jar += price * count;
+            }
+            Wants::Sell => {
+                person.tokens += price * count;
+                self.jar -= price * count;
+            }
         }
-        person.tokens -= price * tickets;
-        self.jar += price * tickets;
+    }
+
+    /// Count everything. An error here means a mistake in the program.
+    pub fn check(&self) -> Result<(), String> {
+        let (mut tokens, mut yes, mut no) = (self.jar, 0, 0);
+        for p in &self.people {
+            if p.tokens < 0 || p.yes < 0 || p.no < 0 {
+                return Err(format!("{} has less than nothing", p.name));
+            }
+            tokens += p.tokens;
+            yes += p.yes;
+            no += p.no;
+        }
+        for order in self.book.waiting() {
+            tokens += order.tokens_aside();
+            yes += order.tickets_aside(Ticket::Yes);
+            no += order.tickets_aside(Ticket::No);
+        }
+        if tokens != self.brought {
+            return Err(format!("{tokens} tokens, not {}", self.brought));
+        }
+        if yes != no || self.jar != 100 * yes {
+            return Err(format!("{yes} Yes, {no} No, jar {}", self.jar));
+        }
+        Ok(())
     }
 
     /// The answer is known. The winning tickets are paid from the jar.
     pub fn settle(&mut self, answer_is_yes: bool) {
+        let waiting: Vec<(String, u64)> = self
+            .book
+            .waiting()
+            .map(|o| (o.who.clone(), o.number))
+            .collect();
+        for (name, number) in waiting {
+            self.cancel(&name, number).expect("it was waiting");
+        }
         for person in &mut self.people {
             let winning = if answer_is_yes { person.yes } else { person.no };
             person.tokens += 100 * winning;
@@ -138,8 +208,12 @@ mod tests {
             let you = market.join("you", 1000);
             let meera = market.join("Meera", 1000);
             market.split(meera, 3).unwrap();
-            market.order(read_order("Meera sells 1 Yes at 45").unwrap());
-            market.order(read_order("you buy 1 Yes at 45").unwrap());
+            market
+                .order(read_order("Meera sells 1 Yes at 45").unwrap())
+                .unwrap();
+            market
+                .order(read_order("you buy 1 Yes at 45").unwrap())
+                .unwrap();
             market.settle(rain);
             assert_eq!(market.jar, 0);
             assert_eq!(
@@ -197,8 +271,9 @@ mod tests {
                 let who = market.find(name);
                 market.split(who, 5).unwrap();
             }
-            market.order(read_order(first).unwrap());
-            market.order(read_order(second).unwrap());
+            market.order(read_order(first).unwrap()).unwrap();
+            market.order(read_order(second).unwrap()).unwrap();
+            market.check().unwrap();
             let has: Vec<_> = market
                 .people
                 .iter()
@@ -210,5 +285,31 @@ mod tests {
                 "{second}"
             );
         }
+    }
+
+    #[test]
+    fn a_cancelled_order_gives_everything_back() {
+        let mut market = Market::default();
+        let order = read_order("you buy 10 Yes at 60").unwrap();
+        market.order(order.clone()).unwrap();
+        assert_eq!(market.people[0].tokens, 400);
+        assert!(market.order(order).is_err());
+        assert!(market.cancel("Meera", 1).is_err());
+        market.cancel("you", 1).unwrap();
+        assert_eq!(market.people[0].tokens, 1000);
+        market.check().unwrap();
+    }
+
+    #[test]
+    fn a_cheaper_trade_gives_the_rest_back() {
+        let mut market = Market::default();
+        market
+            .order(read_order("Meera buys 1 No at 60").unwrap())
+            .unwrap();
+        market
+            .order(read_order("you buy 1 Yes at 55").unwrap())
+            .unwrap();
+        assert_eq!(market.people[1].tokens, 960);
+        market.check().unwrap();
     }
 }

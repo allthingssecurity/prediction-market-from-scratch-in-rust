@@ -15,6 +15,8 @@ pub enum Ticket {
 /// "Meera sells 3 Yes at 60."
 #[derive(Clone, PartialEq, Debug)]
 pub struct Order {
+    /// The market gives every order a number, so that it can be cancelled.
+    pub number: u64,
     pub who: String,
     pub wants: Wants,
     pub ticket: Ticket,
@@ -36,6 +38,23 @@ impl Order {
         match self.ticket {
             Ticket::Yes => self.price,
             Ticket::No => 100 - self.price,
+        }
+    }
+
+    /// The tokens that lie aside for a buying order.
+    pub fn tokens_aside(&self) -> i64 {
+        match self.wants {
+            Wants::Buy => self.price * self.count,
+            Wants::Sell => 0,
+        }
+    }
+
+    /// The tickets of one kind that lie aside for a selling order.
+    pub fn tickets_aside(&self, ticket: Ticket) -> i64 {
+        if self.wants == Wants::Sell && self.ticket == ticket {
+            self.count
+        } else {
+            0
         }
     }
 }
@@ -102,6 +121,23 @@ impl Book {
             self.wait(new);
         }
         trades
+    }
+
+    /// Take a waiting order out of the lists.
+    pub fn remove(&mut self, who: &str, number: u64) -> Option<Order> {
+        for list in [&mut self.yes_side, &mut self.no_side] {
+            let place =
+                list.iter().position(|o| o.number == number && o.who == who);
+            if let Some(place) = place {
+                return Some(list.remove(place));
+            }
+        }
+        None
+    }
+
+    /// All the waiting orders.
+    pub fn waiting(&self) -> impl Iterator<Item = &Order> {
+        self.yes_side.iter().chain(&self.no_side)
     }
 
     /// Put an order in its place: behind all that are better or equal.

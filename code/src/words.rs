@@ -19,6 +19,7 @@ pub fn read_order(text: &str) -> Result<Order, String> {
         _ => return Err(format!("Yes or No? ({text})")),
     };
     Ok(Order {
+        number: 0,
         who: who.to_string(),
         wants,
         ticket,
