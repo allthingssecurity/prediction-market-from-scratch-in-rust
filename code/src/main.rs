@@ -1,6 +1,8 @@
 use chaupal::book::{Order, Ticket, Wants};
+use chaupal::chain;
 use chaupal::cheat;
 use chaupal::crowd::{self, Mind};
+use chaupal::fingerprint::fingerprint;
 use chaupal::formula::Formula;
 use chaupal::market::Market;
 use chaupal::money;
@@ -52,6 +54,9 @@ fn main() {
         ["score"] => println!("{}", score::compare()),
         ["score", "groups"] => println!("{}", score::groups()),
         ["score", "luck"] => println!("{}", score::luck(1_000_000)),
+        ["chain"] => show_chain(),
+        ["chain", "five"] => println!("{}", chain::five_computers()),
+        ["fingerprint", text] => println!("{}", fingerprint(text)),
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),
@@ -117,6 +122,17 @@ fn settle_it(lines: &[&str]) {
     }
     println!("{:?}", verdict.step);
     market.show("At the end:");
+}
+
+/// The pages of the example, and the market that comes out of them.
+fn show_chain() {
+    let chain = chain::example();
+    for (number, page) in chain.pages.iter().enumerate() {
+        println!("page {}, after {:.12}", number + 1, page.before);
+        page.lines.iter().for_each(|line| println!("  {line}"));
+        println!("  fingerprint {:.12}", page.fingerprint());
+    }
+    chain.replay().show("What comes out:");
 }
 
 /// The formula's price after so many Yes, and what it stands to lose.
