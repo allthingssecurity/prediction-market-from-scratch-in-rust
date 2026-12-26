@@ -1,6 +1,7 @@
 //! chaupal: a small market for forecasts.
 
 pub mod book;
+pub mod crowd;
 pub mod dice;
 pub mod formula;
 pub mod market;

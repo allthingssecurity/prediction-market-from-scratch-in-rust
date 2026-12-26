@@ -1,4 +1,5 @@
 use chaupal::book::{Order, Ticket, Wants};
+use chaupal::crowd::{self, Mind};
 use chaupal::formula::Formula;
 use chaupal::market::Market;
 use chaupal::play::play;
@@ -13,6 +14,17 @@ fn main() {
         ["sunday", "rain"] => sunday(true),
         ["sunday", "dry"] => sunday(false),
         ["price", tickets] => price(tickets),
+        ["crowd", mind @ ("own" | "listens" | "same"), tokens] => {
+            let mind = match *mind {
+                "own" => Mind::OwnHint,
+                "listens" => Mind::Listens,
+                _ => Mind::SameHint,
+            };
+            match number(tokens, 1, 1_000_000_000) {
+                Ok(tokens) => println!("{}", crowd::run(mind, tokens as f64)),
+                Err(why) => println!("{why}"),
+            }
+        }
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),
