@@ -5,6 +5,7 @@ use chaupal::formula::Formula;
 use chaupal::market::Market;
 use chaupal::money;
 use chaupal::play::play;
+use chaupal::score;
 use chaupal::serve;
 use chaupal::shake;
 use chaupal::verdict::{self, Verdict};
@@ -48,6 +49,9 @@ fn main() {
             }
         }
         ["verdict", lines @ ..] => settle_it(lines),
+        ["score"] => println!("{}", score::compare()),
+        ["score", "groups"] => println!("{}", score::groups()),
+        ["score", "luck"] => println!("{}", score::luck(1_000_000)),
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),

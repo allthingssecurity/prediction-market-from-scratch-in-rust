@@ -9,6 +9,7 @@ pub mod market;
 pub mod money;
 pub mod play;
 pub mod replay;
+pub mod score;
 pub mod serve;
 pub mod shake;
 pub mod verdict;
