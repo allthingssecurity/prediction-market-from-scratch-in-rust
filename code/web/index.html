@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chaupal</title>
+<style>
+  body { font: 17px/1.45 system-ui, sans-serif; color: #17242b; max-width: 640px;
+         margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 25px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 22px 0 6px; color: #12495c; }
+  #price { font-size: 60px; font-weight: 700; color: #12495c; line-height: 1.1; }
+  svg { width: 100%; height: 130px; background: #f4f8f9; border-radius: 8px; }
+  button, input, select { font: inherit; padding: 7px 12px; margin: 3px 3px 3px 0;
+         border: 1px solid #9fb4bb; border-radius: 8px; background: #fff; }
+  button { cursor: pointer; }
+  .yes { background: #12495c; color: #fff; border: 0; }
+  .no { background: #c9780c; color: #fff; border: 0; }
+  input { width: 74px; } #name { width: 150px; }
+  #said { min-height: 26px; color: #55646b; }
+  [hidden] { display: none; }
+</style>
+<h1 id="question"></h1>
+<div id="price"></div>
+<svg viewBox="0 0 300 100" preserveAspectRatio="none">
+  <line x1="0" y1="50" x2="300" y2="50" stroke="#cfdce0"/>
+  <polyline id="line" fill="none" stroke="#12495c" stroke-width="2"
+            vector-effect="non-scaling-stroke"/>
+</svg>
+
+<div id="door">
+  <h2>Join</h2>
+  <input id="name" placeholder="your name"> <button id="join">Join</button>
+</div>
+
+<div id="inside" hidden>
+  <h2>You have</h2>
+  <div id="me"></div>
+  <h2>Trade now, with the formula</h2>
+  <button class="yes" data-do="take 10 Yes" id="tenyes"></button>
+  <button class="no" data-do="take 10 No" id="tenno"></button>
+  <button data-do="return 10 Yes">Return 10 Yes</button>
+  <button data-do="return 10 No">Return 10 No</button>
+  <h2>Or name your own price, and wait</h2>
+  <select id="wants"><option>buy</option><option>sell</option></select>
+  <input id="count" type="number" value="1" min="1">
+  <select id="ticket"><option>Yes</option><option>No</option></select>
+  at <input id="at" type="number" value="50" min="1" max="99">
+  <button id="order">Place</button>
+  <div id="host" hidden>
+    <h2>You are the host. What is the answer?</h2>
+    <button data-do="answer yes">Yes</button>
+    <button data-do="answer no">No</button>
+  </div>
+</div>
+<div id="said"></div>
+<h2>Waiting orders</h2>
+<div id="orders"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let key = sessionStorage.getItem("key") || "";
+
+// Send some text to one of the server's addresses, and get text back.
+async function send(address, text) {
+  const answer = await fetch(address, { method: "POST", body: text });
+  const said = await answer.text();
+  if (!answer.ok) throw said;
+  return said;
+}
+
+// Ask for the state of the market, and put it on the page.
+async function look() {
+  const m = JSON.parse(await send("/look", key));
+  $("question").textContent = m.question;
+  $("price").textContent = m.answer === null ? Math.round(m.price) + "%"
+                         : m.answer ? "Yes" : "No";
+  const step = 300 / Math.max(1, m.prices.length - 1);
+  $("line").setAttribute("points",
+    m.prices.map((p, i) => i * step + "," + (100 - p)).join(" "));
+  $("door").hidden = m.me !== null;
+  $("inside").hidden = m.me === null;
+  if (m.me) {
+    $("me").textContent = `${m.me.tokens} tokens, ${m.me.yes} Yes, ${m.me.no} No`;
+    $("host").hidden = !m.me.host || m.answer !== null;
+    $("tenyes").textContent = `10 Yes for ${m.ten_yes}`;
+    $("tenno").textContent = `10 No for ${m.ten_no}`;
+  }
+  $("orders").replaceChildren(...m.orders.map(o => {
+    const row = document.createElement("div");
+    row.textContent = `${o.wants} ${o.count} ${o.ticket} at ${o.price} `;
+    if (o.mine) {
+      const button = document.createElement("button");
+      button.textContent = "Cancel";
+      button.onclick = () => act("cancel " + o.number);
+      row.append(button);
+    }
+    return row;
+  }));
+}
+
+async function act(wish) {
+  try { $("said").textContent = await send("/do", key + "\n" + wish); }
+  catch (why) { $("said").textContent = "No: " + why; }
+  look();
+}
+
+for (const button of document.querySelectorAll("[data-do]"))
+  button.onclick = () => act(button.dataset.do);
+$("order").onclick = () => act(
+  `${$("wants").value} ${$("count").value} ${$("ticket").value} at ${$("at").value}`);
+$("join").onclick = async () => {
+  try { key = await send("/join", $("name").value.trim());
+        sessionStorage.setItem("key", key); }
+  catch (why) { $("said").textContent = "No: " + why; }
+  look();
+};
+look();
+setInterval(look, 1000);
+</script>

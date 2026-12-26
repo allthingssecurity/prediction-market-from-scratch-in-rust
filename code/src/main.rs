@@ -1,8 +1,10 @@
-use chaupal::book::{Order, Ticket, Trade, Wants};
+use chaupal::book::{Order, Ticket, Wants};
 use chaupal::formula::Formula;
 use chaupal::market::Market;
+use chaupal::play::play;
+use chaupal::serve;
 use chaupal::shake;
-use chaupal::words::{number, read_order, read_ticket};
+use chaupal::words::{number, read_order};
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -12,6 +14,8 @@ fn main() {
         ["sunday", "dry"] => sunday(false),
         ["price", tickets] => price(tickets),
         ["replay"] => println!("{}", chaupal::replay::run()),
+        ["serve", question] => serve::run(question, "127.0.0.1"),
+        ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),
         ["shake", steps] => shake(steps),
         ["orders", orders @ ..] => play_orders(orders),
         _ => println!(
@@ -51,44 +55,12 @@ fn play_orders(orders: &[&str]) {
     for text in orders {
         println!("{text}");
         match play(&mut market, text) {
-            Ok(trades) => {
-                for trade in trades {
-                    println!("  {}", tell(&trade));
-                }
-            }
+            Ok(lines) => lines.iter().for_each(|l| println!("  {l}")),
             Err(why) => println!("  no: {why}"),
         }
     }
     show_waiting(&market);
     market.show("At the end:");
-}
-
-/// One line: a new order, "you cancel 3", "you take 10 Yes" from the
-/// formula, or "you return 10 Yes" to it.
-fn play(market: &mut Market, text: &str) -> Result<Vec<Trade>, String> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if let [name, "cancel" | "cancels", number] = words.as_slice() {
-        let number = number.parse().map_err(|_| "which order?".to_string())?;
-        market.cancel(name, number)?;
-        return Ok(Vec::new());
-    }
-    if let [
-        name,
-        verb @ ("take" | "takes" | "return" | "returns"),
-        count,
-        ticket,
-    ] = words.as_slice()
-    {
-        let count = number(count, 1, 1_000)?;
-        let ticket = read_ticket(ticket)?;
-        let sign = if verb.starts_with("take") { 1 } else { -1 };
-        let tokens = market.take(name, ticket, sign * count)?;
-        let price = market.formula.as_ref().map_or(0.0, |f| f.yes_price());
-        let verb = if tokens < 0 { "got" } else { "paid" };
-        println!("  {verb} {}, and Yes now costs {price:.1}", tokens.abs());
-        return Ok(Vec::new());
-    }
-    market.order(read_order(text)?)
 }
 
 /// The formula's price after so many Yes, and what it stands to lose.
@@ -104,28 +76,6 @@ fn price(tickets: &str) {
         let (price, pays) = (formula.yes_price(), 100 * count);
         let loss = pays as f64 - got;
         println!("{count:>8}{price:>8.1}{got:>8.0}{pays:>10}{loss:>8.0}");
-    }
-}
-
-/// A trade in words.
-fn tell(t: &Trade) -> String {
-    let (yes, no) = (&t.yes_side, &t.no_side);
-    let (n, p, q) = (t.count, t.yes_price, 100 - t.yes_price);
-    match (yes.wants, no.wants) {
-        (Wants::Buy, Wants::Buy) => {
-            let (a, b) = (&yes.who, &no.who);
-            format!("{n} new: Yes to {a} for {p}, No to {b} for {q}")
-        }
-        (Wants::Sell, Wants::Sell) => {
-            let (a, b) = (&yes.who, &no.who);
-            format!("{n} given back: Yes by {b} for {p}, No by {a} for {q}")
-        }
-        (Wants::Buy, Wants::Sell) => {
-            format!("{n} Yes from {} to {} for {p}", no.who, yes.who)
-        }
-        (Wants::Sell, Wants::Buy) => {
-            format!("{n} No from {} to {} for {q}", yes.who, no.who)
-        }
     }
 }
 
