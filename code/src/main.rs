@@ -1,4 +1,6 @@
+use chaupal::book::Book;
 use chaupal::market::Market;
+use chaupal::words::read_order;
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -6,6 +8,7 @@ fn main() {
     match words.as_slice() {
         ["sunday", "rain"] => sunday(true),
         ["sunday", "dry"] => sunday(false),
+        ["orders", orders @ ..] => play_orders(orders),
         _ => println!(
             "chaupal, a small market for forecasts. Try: chaupal sunday rain"
         ),
@@ -24,4 +27,25 @@ fn sunday(rain: bool) {
     market.show("You buy the Yes for 45:");
     market.settle(rain);
     market.show(if rain { "It rains:" } else { "It stays dry:" });
+}
+
+/// Place the orders one after another and say what happens.
+fn play_orders(orders: &[&str]) {
+    let mut book = Book::default();
+    for text in orders {
+        println!("{text}");
+        match read_order(text) {
+            Ok(order) => {
+                for t in book.place(order) {
+                    println!(
+                        "  trade: {} from {} to {} for {}",
+                        t.count, t.seller, t.buyer, t.price
+                    );
+                }
+            }
+            Err(why) => println!("  no: {why}"),
+        }
+    }
+    println!("At the end:");
+    book.show();
 }

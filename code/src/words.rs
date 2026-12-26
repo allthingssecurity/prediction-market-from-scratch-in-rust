@@ -1,0 +1,46 @@
+//! Reading an order from a line of text.
+
+use crate::book::{Order, Wants};
+
+/// "Meera sells 3 at 60" becomes an order.
+pub fn read_order(text: &str) -> Result<Order, String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let [who, verb, count, "at", price] = words.as_slice() else {
+        return Err(format!(
+            "write it like this: Meera sells 3 at 60 ({text})"
+        ));
+    };
+    let wants = match *verb {
+        "buy" | "buys" => Wants::Buy,
+        "sell" | "sells" => Wants::Sell,
+        _ => return Err(format!("buy or sell? ({text})")),
+    };
+    Ok(Order {
+        who: who.to_string(),
+        wants,
+        count: number(count, 1, 1_000)?,
+        price: number(price, 1, 99)?,
+    })
+}
+
+/// A whole number between two limits.
+pub fn number(text: &str, low: i64, high: i64) -> Result<i64, String> {
+    match text.parse() {
+        Ok(n) if (low..=high).contains(&n) => Ok(n),
+        _ => Err(format!("{text} is not a number from {low} to {high}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nonsense_is_refused() {
+        assert!(read_order("Meera sells 3 at 60").is_ok());
+        for text in ["", "Meera sells", "Meera sells 3 at 100", "x eats 1 at 5"]
+        {
+            assert!(read_order(text).is_err(), "{text}");
+        }
+    }
+}
