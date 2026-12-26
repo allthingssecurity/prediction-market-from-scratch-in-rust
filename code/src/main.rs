@@ -1,4 +1,5 @@
 use chaupal::book::{Order, Ticket, Wants};
+use chaupal::cheat;
 use chaupal::crowd::{self, Mind};
 use chaupal::formula::Formula;
 use chaupal::market::Market;
@@ -30,6 +31,21 @@ fn main() {
             Ok(fee) => println!("{}", money::run(fee, 10_000)),
             Err(why) => println!("{why}"),
         },
+        ["cheat", "self", fee] => {
+            let fee = number(fee, 0, 20);
+            match fee.and_then(|fee| cheat::with_yourself(100, fee)) {
+                Ok(told) | Err(told) => println!("{told}"),
+            }
+        }
+        ["cheat", way @ ("push" | "early"), tokens] => {
+            match number(tokens, 1, 1_000_000) {
+                Ok(t) if *way == "push" => {
+                    println!("{}", cheat::push(t as f64))
+                }
+                Ok(t) => println!("{}", cheat::early(t as f64)),
+                Err(why) => println!("{why}"),
+            }
+        }
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),
