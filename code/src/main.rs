@@ -7,6 +7,7 @@ use chaupal::money;
 use chaupal::play::play;
 use chaupal::serve;
 use chaupal::shake;
+use chaupal::verdict::{self, Verdict};
 use chaupal::words::{number, read_order};
 
 fn main() {
@@ -46,6 +47,7 @@ fn main() {
                 Err(why) => println!("{why}"),
             }
         }
+        ["verdict", lines @ ..] => settle_it(lines),
         ["replay"] => println!("{}", chaupal::replay::run()),
         ["serve", question] => serve::run(question, "127.0.0.1"),
         ["serve", question, "wifi"] => serve::run(question, "0.0.0.0"),
@@ -93,6 +95,23 @@ fn play_orders(orders: &[&str]) {
         }
     }
     show_waiting(&market);
+    market.show("At the end:");
+}
+
+/// You have ten Yes, Meera has ten No, and now somebody says what happened.
+fn settle_it(lines: &[&str]) {
+    let mut market = Market::default();
+    for line in ["you buy 10 Yes at 60", "Meera buys 10 No at 40"] {
+        play(&mut market, line).expect("they have enough");
+    }
+    let mut verdict = Verdict::default();
+    for line in lines {
+        println!("{line}");
+        if let Err(why) = verdict::say(&mut verdict, &mut market, line) {
+            println!("  no: {why}");
+        }
+    }
+    println!("{:?}", verdict.step);
     market.show("At the end:");
 }
 

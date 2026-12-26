@@ -11,4 +11,5 @@ pub mod play;
 pub mod replay;
 pub mod serve;
 pub mod shake;
+pub mod verdict;
 pub mod words;

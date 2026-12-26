@@ -39,6 +39,8 @@ pub struct Market {
     pub brought: i64,
     pub orders: u64,
     pub formula: Option<Formula>,
+    /// Tokens laid down while an answer is being settled.
+    pub deposits: i64,
 }
 
 impl Market {
@@ -159,9 +161,27 @@ impl Market {
         }
     }
 
+    /// Take a deposit from somebody's account.
+    pub fn lay_down(&mut self, name: &str, tokens: i64) -> Result<(), String> {
+        let who = self.find(name);
+        if self.people[who].tokens < tokens {
+            return Err(format!("{name}: not enough for that"));
+        }
+        self.people[who].tokens -= tokens;
+        self.deposits += tokens;
+        Ok(())
+    }
+
+    /// Pay out a deposit.
+    pub fn give_back(&mut self, name: &str, tokens: i64) {
+        let who = self.find(name);
+        self.people[who].tokens += tokens;
+        self.deposits -= tokens;
+    }
+
     /// Count everything. An error here means a mistake in the program.
     pub fn check(&self) -> Result<(), String> {
-        let (mut tokens, mut yes, mut no) = (self.jar, 0, 0);
+        let (mut tokens, mut yes, mut no) = (self.jar + self.deposits, 0, 0);
         for p in &self.people {
             if p.tokens < 0 || p.yes < 0 || p.no < 0 {
                 return Err(format!("{} has less than nothing", p.name));
@@ -186,6 +206,16 @@ impl Market {
 
     /// The answer is known. The winning tickets are paid from the jar.
     pub fn settle(&mut self, answer_is_yes: bool) {
+        self.pay_tickets(if answer_is_yes { (100, 0) } else { (0, 100) });
+    }
+
+    /// There is no answer. Every ticket gets half.
+    pub fn settle_half(&mut self) {
+        self.pay_tickets((50, 50));
+    }
+
+    /// Cancel what is waiting, and pay so much for each Yes and each No.
+    fn pay_tickets(&mut self, (for_yes, for_no): (i64, i64)) {
         let waiting: Vec<(String, u64)> = self
             .book
             .waiting()
@@ -195,9 +225,9 @@ impl Market {
             self.cancel(&name, number).expect("it was waiting");
         }
         for person in &mut self.people {
-            let winning = if answer_is_yes { person.yes } else { person.no };
-            person.tokens += 100 * winning;
-            self.jar -= 100 * winning;
+            let tokens = for_yes * person.yes + for_no * person.no;
+            person.tokens += tokens;
+            self.jar -= tokens;
             person.yes = 0;
             person.no = 0;
         }
