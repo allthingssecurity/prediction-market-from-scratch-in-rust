@@ -13,11 +13,7 @@ pub fn read_order(text: &str) -> Result<Order, String> {
         "sell" | "sells" => Wants::Sell,
         _ => return Err(format!("buy or sell? ({text})")),
     };
-    let ticket = match *ticket {
-        "Yes" | "yes" => Ticket::Yes,
-        "No" | "no" => Ticket::No,
-        _ => return Err(format!("Yes or No? ({text})")),
-    };
+    let ticket = read_ticket(ticket)?;
     Ok(Order {
         number: 0,
         who: who.to_string(),
@@ -26,6 +22,14 @@ pub fn read_order(text: &str) -> Result<Order, String> {
         count: number(count, 1, 1_000)?,
         price: number(price, 1, 99)?,
     })
+}
+
+pub fn read_ticket(text: &str) -> Result<Ticket, String> {
+    match text {
+        "Yes" | "yes" => Ok(Ticket::Yes),
+        "No" | "no" => Ok(Ticket::No),
+        _ => Err(format!("Yes or No? ({text})")),
+    }
 }
 
 /// A whole number between two limits.

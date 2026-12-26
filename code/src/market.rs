@@ -1,6 +1,7 @@
 //! The people, what they own, and the jar in the middle.
 
 use crate::book::{Book, Order, Ticket, Trade, Wants};
+use crate::formula::Formula;
 
 /// What one person has.
 pub struct Account {
@@ -8,6 +9,24 @@ pub struct Account {
     pub tokens: i64,
     pub yes: i64,
     pub no: i64,
+}
+
+impl Account {
+    /// How many tickets of this kind the person has.
+    pub fn has(&self, ticket: Ticket) -> i64 {
+        match ticket {
+            Ticket::Yes => self.yes,
+            Ticket::No => self.no,
+        }
+    }
+
+    /// The same number, to be changed.
+    pub fn tickets(&mut self, ticket: Ticket) -> &mut i64 {
+        match ticket {
+            Ticket::Yes => &mut self.yes,
+            Ticket::No => &mut self.no,
+        }
+    }
 }
 
 /// Everybody, and the jar. The jar holds 100 tokens for every pair of tickets.
@@ -19,6 +38,7 @@ pub struct Market {
     /// All the tokens that people have brought.
     pub brought: i64,
     pub orders: u64,
+    pub formula: Option<Formula>,
 }
 
 impl Market {

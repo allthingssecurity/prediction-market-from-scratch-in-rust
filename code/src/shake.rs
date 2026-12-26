@@ -28,6 +28,15 @@ pub fn run(steps: i64) -> Result<String, String> {
                     None => Err("nothing is waiting".to_string()),
                 }
             }
+            6 | 7 => {
+                let ticket = if dice.chance(50) {
+                    Ticket::Yes
+                } else {
+                    Ticket::No
+                };
+                let count = if dice.chance(50) { count } else { -count };
+                market.take(&name, ticket, count).map(|_| ())
+            }
             _ => {
                 let order = Order {
                     number: 0,
